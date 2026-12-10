@@ -1,0 +1,32 @@
+"""Motor de conciliacion: empareja movimientos del banco con facturas."""
+import re
+
+import pandas as pd
+
+# Numero de factura bien escrito: 2026-0045
+INVOICE_PATTERN = re.compile(r"\b(2026-\d{4})\b")
+TOLERANCE = 0.01  # diferencia maxima en euros para considerar dos importes iguales
+
+
+def load_data(data_dir):
+    invoices = pd.read_csv(data_dir / "invoices.csv", parse_dates=["issue_date", "due_date"])
+    statement = pd.read_csv(data_dir / "bank_statement.csv", parse_dates=["date"])
+    return invoices, statement
+
+
+def find_invoice_refs(concept):
+    """Devuelve los numeros de factura que aparecen en el concepto."""
+    return INVOICE_PATTERN.findall(concept)
+
+
+def match_exact(statement, invoices):
+    """Regla 1: referencia correcta en el concepto e importe identico."""
+    amounts = invoices.set_index("invoice_number")["amount"]
+    matches = []
+    for row in statement.itertuples():
+        refs = [r for r in find_invoice_refs(row.concept) if r in amounts.index]
+        if len(refs) == 1 and abs(amounts[refs[0]] - row.amount) < TOLERANCE:
+            matches.append({"movement_id": row.movement_id,
+                            "invoice_numbers": refs[0],
+                            "rule": "exact"})
+    return pd.DataFrame(matches, columns=["movement_id", "invoice_numbers", "rule"])
