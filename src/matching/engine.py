@@ -4,7 +4,11 @@ import re
 import pandas as pd
 
 # Numero de factura bien escrito: 2026-0045
-INVOICE_PATTERN = re.compile(r"\b(2026-\d{4})\b")
+INVOICE_PATTERN = REF_PATTERNS = [
+    re.compile(r"\b2026-?(\d{4})\b"),       # 2026-0045 o 20260045
+    re.compile(r"\bF\.(\d{1,4})\b"),        # F.45
+    re.compile(r"\bFRA(\d{4})\b"),          # FRA0045
+]
 TOLERANCE = 0.01  # diferencia maxima en euros para considerar dos importes iguales
 
 
@@ -15,8 +19,14 @@ def load_data(data_dir):
 
 
 def find_invoice_refs(concept):
-    """Devuelve los numeros de factura que aparecen en el concepto."""
-    return INVOICE_PATTERN.findall(concept)
+    """Devuelve los numeros de factura del concepto, normalizados a 2026-NNNN."""
+    refs = []
+    for pattern in REF_PATTERNS:
+        for number in pattern.findall(concept):
+            ref = f"2026-{int(number):04d}"
+            if ref not in refs:
+                refs.append(ref)
+    return refs
 
 
 def match_exact(statement, invoices):
