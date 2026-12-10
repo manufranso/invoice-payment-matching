@@ -41,6 +41,25 @@ def match_exact(statement, invoices):
                             "rule": "exact"})
     return pd.DataFrame(matches, columns=["movement_id", "invoice_numbers", "rule"])
 
+MAX_FEE = 5.0  # comision bancaria maxima que aceptamos, en euros
+
+
+def match_bank_fee(statement, invoices):
+    """Regla 2: referencia correcta y llegan unos euros menos (comision del banco)."""
+    amounts = invoices.set_index("invoice_number")["amount"]
+    matches = []
+    for row in statement.itertuples():
+        refs = [r for r in find_invoice_refs(row.concept) if r in amounts.index]
+        if len(refs) != 1:
+            continue
+        fee = round(amounts[refs[0]] - row.amount, 2)
+        if 0 < fee <= MAX_FEE:
+            matches.append({"movement_id": row.movement_id,
+                            "invoice_numbers": refs[0],
+                            "rule": "bank_fee",
+                            "fee": fee})
+    return pd.DataFrame(matches, columns=["movement_id", "invoice_numbers", "rule", "fee"])
+
 
 def find_duplicates(statement):
     """Regla 0: mismo dia, concepto e importe que un movimiento anterior."""
@@ -49,14 +68,18 @@ def find_duplicates(statement):
     return set(ordered.loc[is_dup, "movement_id"])
 
 
-def reconcile(statement, invoices):
-    """Aplica las reglas en orden y devuelve una fila por movimiento resuelto."""
-    duplicates = find_duplicates(statement)
-    clean = statement[~statement["movement_id"].isin(duplicates)]
+RULES = [match_exact, match_bank_fee]
 
-    results = [
-        pd.DataFrame({"movement_id": sorted(duplicates),
-                      "invoice_numbers": "", "rule": "duplicate"}),
-        match_exact(clean, invoices),
-    ]
+
+def reconcile(statement, invoices):
+    """Aplica las reglas en orden; cada una solo ve lo que las anteriores no resolvieron."""
+    duplicates = find_duplicates(statement)
+    pending = statement[~statement["movement_id"].isin(duplicates)]
+
+    results = [pd.DataFrame({"movement_id": sorted(duplicates),
+                             "invoice_numbers": "", "rule": "duplicate"})]
+    for rule in RULES:
+        found = rule(pending, invoices)
+        results.append(found)
+        pending = pending[~pending["movement_id"].isin(found["movement_id"])]
     return pd.concat(results, ignore_index=True)
