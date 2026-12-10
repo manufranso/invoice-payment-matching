@@ -1,10 +1,15 @@
 """Genera datos sinteticos de facturas y extracto bancario para probar la conciliacion.
 
-Crea tres archivos en data/:
+Crea tres archivos en la carpeta de salida (por defecto data/):
 - invoices.csv: facturas emitidas
 - bank_statement.csv: movimientos del banco
 - expected_matches.csv: la solucion correcta de cada movimiento (para medir el acierto)
+
+Uso:
+    python scripts/generate_data.py                       # datos oficiales (seed 42)
+    python scripts/generate_data.py --seed 7 --out output/seed_7
 """
+import argparse
 import random
 from datetime import date, timedelta
 from pathlib import Path
@@ -13,12 +18,17 @@ import pandas as pd
 from faker import Faker
 
 # --- 1. Configuracion -------------------------------------------------------
-SEED = 42            # misma semilla = mismos datos cada vez que se ejecuta
+parser = argparse.ArgumentParser(description="Genera facturas y extracto sinteticos")
+parser.add_argument("--seed", type=int, default=42)
+parser.add_argument("--out", default="data", help="carpeta de salida")
+args = parser.parse_args()
+
+SEED = args.seed     # misma semilla = mismos datos cada vez que se ejecuta
 N_CUSTOMERS = 30
 N_INVOICES = 120
 VAT = 0.21           # IVA
 START = date(2026, 9, 1)
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = Path(__file__).resolve().parent.parent / args.out
 
 random.seed(SEED)
 Faker.seed(SEED)
@@ -88,7 +98,7 @@ while pending:
                          inv["amount"] + other["amount"], [num, other["invoice_number"]], "grouped")
         else:
             add_movement(payment_date(inv), f"TRANSF {name} FRA {num}", inv["amount"], [num], "exact")
-    # el ~15 % restante: factura sin cobrar (no genera movimiento)
+    # el resto: factura sin cobrar (no genera movimiento)
 
 for m in random.sample(movements, 3):   # duplicados
     add_movement(m["date"], m["concept"], m["amount"], [], "duplicate")
@@ -98,11 +108,11 @@ for _ in range(5):                       # cobros que no son de ninguna factura
                  f"TRANSF {short_name(fake.company())}", random.uniform(50, 3000), [], "unknown")
 
 # --- 4. Guardar -------------------------------------------------------------
-DATA_DIR.mkdir(exist_ok=True)
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 pd.DataFrame(invoices).to_csv(DATA_DIR / "invoices.csv", index=False)
 pd.DataFrame(movements).sort_values("date").to_csv(DATA_DIR / "bank_statement.csv", index=False)
 expected_df = pd.DataFrame(expected)
 expected_df.to_csv(DATA_DIR / "expected_matches.csv", index=False)
 
-print(f"Facturas: {len(invoices)} | Movimientos: {len(movements)}")
+print(f"[seed {SEED}] Facturas: {len(invoices)} | Movimientos: {len(movements)}")
 print(expected_df["case"].value_counts().to_string())
