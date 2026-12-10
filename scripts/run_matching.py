@@ -7,10 +7,10 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from matching.engine import load_data, match_exact  # noqa: E402
+from matching.engine import load_data, reconcile  # noqa: E402
 
 invoices, statement = load_data(ROOT / "data")
-result = match_exact(statement, invoices)
+result = reconcile(statement, invoices)
 
 # --- Evaluacion contra la hoja de respuestas -------------------------------
 expected = pd.read_csv(ROOT / "data" / "expected_matches.csv").fillna("")

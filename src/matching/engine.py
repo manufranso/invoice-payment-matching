@@ -30,3 +30,23 @@ def match_exact(statement, invoices):
                             "invoice_numbers": refs[0],
                             "rule": "exact"})
     return pd.DataFrame(matches, columns=["movement_id", "invoice_numbers", "rule"])
+
+
+def find_duplicates(statement):
+    """Regla 0: mismo dia, concepto e importe que un movimiento anterior."""
+    ordered = statement.sort_values("movement_id")
+    is_dup = ordered.duplicated(subset=["date", "concept", "amount"], keep="first")
+    return set(ordered.loc[is_dup, "movement_id"])
+
+
+def reconcile(statement, invoices):
+    """Aplica las reglas en orden y devuelve una fila por movimiento resuelto."""
+    duplicates = find_duplicates(statement)
+    clean = statement[~statement["movement_id"].isin(duplicates)]
+
+    results = [
+        pd.DataFrame({"movement_id": sorted(duplicates),
+                      "invoice_numbers": "", "rule": "duplicate"}),
+        match_exact(clean, invoices),
+    ]
+    return pd.concat(results, ignore_index=True)
