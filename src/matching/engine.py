@@ -60,6 +60,20 @@ def match_bank_fee(statement, invoices):
                             "fee": fee})
     return pd.DataFrame(matches, columns=["movement_id", "invoice_numbers", "rule", "fee"])
 
+def match_grouped(statement, invoices):
+    """Regla 3: un cobro que paga varias facturas a la vez (importe = suma)."""
+    amounts = invoices.set_index("invoice_number")["amount"]
+    matches = []
+    for row in statement.itertuples():
+        refs = [r for r in find_invoice_refs(row.concept) if r in amounts.index]
+        if len(refs) < 2:
+            continue
+        if abs(amounts[refs].sum() - row.amount) < TOLERANCE:
+            matches.append({"movement_id": row.movement_id,
+                            "invoice_numbers": ";".join(refs),
+                            "rule": "grouped"})
+    return pd.DataFrame(matches, columns=["movement_id", "invoice_numbers", "rule"])
+
 
 def find_duplicates(statement):
     """Regla 0: mismo dia, concepto e importe que un movimiento anterior."""
@@ -68,7 +82,7 @@ def find_duplicates(statement):
     return set(ordered.loc[is_dup, "movement_id"])
 
 
-RULES = [match_exact, match_bank_fee]
+RULES = [match_exact, match_bank_fee, match_grouped]
 
 
 def reconcile(statement, invoices):
