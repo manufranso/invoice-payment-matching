@@ -74,6 +74,22 @@ def match_grouped(statement, invoices):
                             "rule": "grouped"})
     return pd.DataFrame(matches, columns=["movement_id", "invoice_numbers", "rule"])
 
+def match_partial(statement, invoices):
+    """Regla 4: referencia correcta pero paga solo una parte de la factura."""
+    amounts = invoices.set_index("invoice_number")["amount"]
+    matches = []
+    for row in statement.itertuples():
+        refs = [r for r in find_invoice_refs(row.concept) if r in amounts.index]
+        if len(refs) != 1:
+            continue
+        pending_amount = round(amounts[refs[0]] - row.amount, 2)
+        if pending_amount > MAX_FEE and row.amount > 0:
+            matches.append({"movement_id": row.movement_id,
+                            "invoice_numbers": refs[0],
+                            "rule": "partial",
+                            "pending_amount": pending_amount})
+    return pd.DataFrame(matches, columns=["movement_id", "invoice_numbers", "rule", "pending_amount"])    
+
 
 def find_duplicates(statement):
     """Regla 0: mismo dia, concepto e importe que un movimiento anterior."""
@@ -82,7 +98,7 @@ def find_duplicates(statement):
     return set(ordered.loc[is_dup, "movement_id"])
 
 
-RULES = [match_exact, match_bank_fee, match_grouped]
+RULES = [match_exact, match_bank_fee, match_grouped, match_partial]
 
 
 def reconcile(statement, invoices):
