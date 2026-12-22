@@ -44,3 +44,25 @@ def build_review(result, statement):
 
     columns = ["movement_id", "date", "concept", "amount", "reason"]
     return review[columns].sort_values("movement_id")
+
+def write_report(path, result, statement, invoices):
+    """Escribe el Excel con las tres hojas."""
+    sheets = {
+        "Conciliados": build_matched(result, statement, invoices),
+        "Pendientes": build_pending(result, invoices),
+        "Revision": build_review(result, statement),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    with pd.ExcelWriter(path, engine="openpyxl") as writer:
+        for name, data in sheets.items():
+            data.to_excel(writer, sheet_name=name, index=False)
+            sheet = writer.sheets[name]
+            for row in sheet.iter_rows():
+                for cell in row:
+                    if cell.data_type == "f":  # texto que empieza por "="
+                        cell.data_type = "s"
+                    if cell.is_date:
+                        cell.number_format = "DD/MM/YYYY"
+            for column in sheet.columns:
+                sheet.column_dimensions[column[0].column_letter].width = 20
